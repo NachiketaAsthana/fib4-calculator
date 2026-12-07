@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIB-4 Calculator</title>
+  <meta name="description" content="Calculate the FIB-4 index for liver fibrosis from age, AST, ALT and platelet count.">
+
+  <style>
+    /* ---------- Colours and basic settings, reused throughout ---------- */
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #1f2933;
+      --muted: #5f6b7a;
+      --border: #cfd6de;
+      --accent: #1f6feb;
+      --error: #b42318;
+
+      --low-bg: #e7f6ec;    --low-border: #2e7d32;    --low-text: #1b5e20;
+      --mid-bg: #fff4e0;    --mid-border: #e09b00;    --mid-text: #7a4f00;
+      --high-bg: #fdeaea;   --high-border: #c62828;   --high-text: #8e1b1b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+
+    h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    /* ---------- Form fields ---------- */
+    .field { margin-bottom: 16px; }
+
+    label { display: block; font-weight: 600; margin-bottom: 4px; }
+    .unit { font-weight: 400; color: var(--muted); }
+
+    input {
+      width: 100%;
+      font-size: 1.1rem;          /* 16px+ stops iPhones zooming in on tap */
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(31, 111, 235, 0.2);
+    }
+    input.invalid { border-color: var(--error); }
+
+    .error-msg {
+      color: var(--error);
+      font-size: 0.9rem;
+      margin-top: 4px;
+      min-height: 0;
+    }
+
+    /* ---------- Buttons ---------- */
+    .buttons { display: flex; gap: 10px; margin-top: 8px; }
+
+    button {
+      flex: 1;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--accent);
+      cursor: pointer;
+    }
+    button { background: #fff; color: var(--accent); }
+    button.primary { background: var(--accent); color: #fff; }
+    button:hover { filter: brightness(0.95); }
+
+    /* ---------- Result box ---------- */
+    .result {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 10px;
+      border-left: 6px solid;
+    }
+    .result[hidden] { display: none; }
+
+    .result.low  { background: var(--low-bg);  border-color: var(--low-border);  color: var(--low-text); }
+    .result.mid  { background: var(--mid-bg);  border-color: var(--mid-border);  color: var(--mid-text); }
+    .result.high { background: var(--high-bg); border-color: var(--high-border); color: var(--high-text); }
+
+    .score { font-size: 2.2rem; font-weight: 700; margin: 0; }
+    .risk { font-size: 1.15rem; font-weight: 700; margin: 4px 0 8px; }
+    .explain { margin: 0; font-size: 0.95rem; }
+
+    .warning {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: #fff;
+      border: 1px solid var(--mid-border);
+      border-radius: 8px;
+      color: var(--mid-text);
+      font-size: 0.95rem;
+    }
+    .warning[hidden] { display: none; }
+
+    /* ---------- Reference section ---------- */
+    details { margin-top: 20px; font-size: 0.95rem; }
+    summary { cursor: pointer; font-weight: 600; }
+    details p, details ul { color: var(--muted); }
+
+    /* ---------- Footer ---------- */
+    footer {
+      text-align: center;
+      padding: 16px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      background: var(--card);
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>FIB-4 Calculator</h1>
+    <p class="subtitle">Estimates the risk of advanced liver fibrosis from routine blood tests.</p>
+
+    <div class="card">
+      <!-- novalidate: we show our own friendly messages instead of the browser's -->
+      <form id="fib4-form" novalidate>
+
+        <div class="field">
+          <label for="age">Age <span class="unit">(years)</span></label>
+          <input id="age" type="number" inputmode="decimal" step="any" placeholder="e.g. 52" aria-describedby="age-error">
+          <div class="error-msg" id="age-error" role="alert"></div>
+        </div>
+
+        <div class="field">
+          <label for="ast">AST <span class="unit">(U/L)</span></label>
+          <input id="ast" type="number" inputmode="decimal" step="any" placeholder="e.g. 40" aria-describedby="ast-error">
+          <div class="error-msg" id="ast-error" role="alert"></div>
+        </div>
+
+        <div class="field">
+          <label for="alt">ALT <span class="unit">(U/L)</span></label>
+          <input id="alt" type="number" inputmode="decimal" step="any" placeholder="e.g. 35" aria-describedby="alt-error">
+          <div class="error-msg" id="alt-error" role="alert"></div>
+        </div>
+
+        <div class="field">
+          <label for="platelets">Platelet count <span class="unit">(×10⁹/L)</span></label>
+          <input id="platelets" type="number" inputmode="decimal" step="any" placeholder="e.g. 210" aria-describedby="platelets-error">
+          <div class="error-msg" id="platelets-error" role="alert"></div>
+        </div>
+
+        <div class="buttons">
+          <button type="button" id="calc-btn" class="primary">Calculate</button>
+          <button type="button" id="clear-btn">Clear</button>
+        </div>
+      </form>
+
+      <!-- The result box starts hidden and is filled in by the JavaScript below -->
+      <section class="result" id="result" hidden aria-live="polite">
+        <p class="score" id="score"></p>
+        <p class="risk" id="risk"></p>
+        <p class="explain" id="explain"></p>
+        <div class="warning" id="age-warning" hidden>
+          ⚠️ FIB-4 is less reliable in patients under 35 years old. Interpret this result with caution.
+        </div>
+      </section>
+
+      <details>
+        <summary>About FIB-4</summary>
+        <p>FIB-4 = (Age × AST) / (Platelets × √ALT)</p>
+        <ul>
+          <li><strong>Age 35–64:</strong> &lt;1.30 low risk; 1.30–2.67 indeterminate; &gt;2.67 high risk.</li>
+          <li><strong>Age ≥65:</strong> &lt;2.0 low risk; 2.0–2.67 indeterminate; &gt;2.67 high risk.</li>
+          <li><strong>Age &lt;35:</strong> less reliable; standard cut-offs shown with a warning.</li>
+        </ul>
+        <p>Platelets in ×10⁹/L are the same number as ×10³/µL.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer>
+    For educational use only. Not a substitute for clinical judgement.
+  </footer>
+
+  <script>
+    // ---------- 1. Find the parts of the page we need to work with ----------
+    const form = document.getElementById("fib4-form");
+    const calcBtn = document.getElementById("calc-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const resultBox = document.getElementById("result");
+    const scoreEl = document.getElementById("score");
+    const riskEl = document.getElementById("risk");
+    const explainEl = document.getElementById("explain");
+    const ageWarning = document.getElementById("age-warning");
+
+    // The four inputs, with the friendly name used in error messages
+    const fields = [
+      { id: "age",       name: "Age" },
+      { id: "ast",       name: "AST" },
+      { id: "alt",       name: "ALT" },
+      { id: "platelets", name: "Platelet count" }
+    ];
+
+    // Upper cut-off is the same for every age group
+    const HIGH_CUTOFF = 2.67;
+
+    // ---------- 2. Check one input; return its number, or null if invalid ----------
+    function readField(field) {
+      const input = document.getElementById(field.id);
+      const errorEl = document.getElementById(field.id + "-error");
+      const text = input.value.trim();
+      const value = Number(text);
+      let message = "";
+
+      if (text === "") {
+        message = "Please enter " + field.name + ".";
+      } else if (!Number.isFinite(value)) {
+        message = field.name + " must be a number.";
+      } else if (value === 0) {
+        message = field.name + " cannot be zero.";
+      } else if (value < 0) {
+        message = field.name + " cannot be negative.";
+      } else if (field.id === "age" && value > 120) {
+        message = "Please check the age; it looks too high.";
+      }
+
+      errorEl.textContent = message;
+      input.classList.toggle("invalid", message !== "");
+      input.setAttribute("aria-invalid", message !== "" ? "true" : "false");
+      return message === "" ? value : null;
+    }
+
+    // ---------- 3. The formula ----------
+    function calculateFib4(age, ast, alt, platelets) {
+      return (age * ast) / (platelets * Math.sqrt(alt));
+    }
+
+    // ---------- 4. Decide the risk band ----------
+    // Uses the rounded score so the label always matches the number on screen.
+    function interpret(score, age) {
+      const lowCutoff = age >= 65 ? 2.0 : 1.30;
+      const lowText = lowCutoff.toFixed(2);
+
+      if (score < lowCutoff) {
+        return { level: "low", label: "Low risk of advanced fibrosis",
+                 text: "Score is below " + lowText + "." };
+      }
+      if (score <= HIGH_CUTOFF) {
+        return { level: "mid", label: "Indeterminate",
+                 text: "Score is between " + lowText + " and " + HIGH_CUTOFF.toFixed(2) +
+                       ". Further assessment (e.g. elastography) may be needed." };
+      }
+      return { level: "high", label: "High risk of advanced fibrosis",
+               text: "Score is above " + HIGH_CUTOFF.toFixed(2) + "." };
+    }
+
+    // ---------- 5. What happens when Calculate is pressed ----------
+    // We listen for a button click (not a form "submit"), because some
+    // previewers block form submission, which would silently stop the calculator.
+    function calculate() {
+      const values = fields.map(readField);
+      if (values.includes(null)) {
+        resultBox.hidden = true;
+        // Move the cursor to the first box with a problem
+        const firstBad = fields[values.indexOf(null)];
+        document.getElementById(firstBad.id).focus();
+        return;
+      }
+
+      const [age, ast, alt, platelets] = values;
+      const rounded = Math.round(calculateFib4(age, ast, alt, platelets) * 100) / 100;
+      const result = interpret(rounded, age);
+
+      scoreEl.textContent = "FIB-4: " + rounded.toFixed(2);
+      riskEl.textContent = result.label;
+      explainEl.textContent = result.text +
+        (age >= 65 ? " (Age ≥65: lower cut-off of 2.0 used.)" : "");
+      ageWarning.hidden = age >= 35;
+
+      resultBox.className = "result " + result.level;
+      resultBox.hidden = false;
+    }
+
+    calcBtn.addEventListener("click", calculate);
+
+    // Pressing Enter in any box also calculates
+    form.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        calculate();
+      }
+    });
+
+    // Safety net: if a browser does try to submit the form, calculate instead
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      calculate();
+    });
+
+    // ---------- 6. Clear button: empty everything and start again ----------
+    clearBtn.addEventListener("click", function () {
+      form.reset();
+      fields.forEach(function (field) {
+        const input = document.getElementById(field.id);
+        input.classList.remove("invalid");
+        input.removeAttribute("aria-invalid");
+        document.getElementById(field.id + "-error").textContent = "";
+      });
+      resultBox.hidden = true;
+      document.getElementById("age").focus();
+    });
+  </script>
+</body>
+</html>

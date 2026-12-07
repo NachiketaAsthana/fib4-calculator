@@ -80,6 +80,14 @@
       min-height: 0;
     }
 
+    .check-msg {
+      color: var(--mid-text);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+    .check-msg:not(:empty)::before { content: "⚠️ "; }
+    input.check { border-color: var(--mid-border); }
+
     /* ---------- Buttons ---------- */
     .buttons { display: flex; gap: 10px; margin-top: 8px; }
 
@@ -152,26 +160,30 @@
 
         <div class="field">
           <label for="age">Age <span class="unit">(years)</span></label>
-          <input id="age" type="number" inputmode="decimal" step="any" placeholder="e.g. 52" aria-describedby="age-error">
+          <input id="age" type="number" inputmode="decimal" step="any" placeholder="e.g. 52" aria-describedby="age-error age-check">
           <div class="error-msg" id="age-error" role="alert"></div>
+          <div class="check-msg" id="age-check" role="status"></div>
         </div>
 
         <div class="field">
           <label for="ast">AST <span class="unit">(U/L)</span></label>
-          <input id="ast" type="number" inputmode="decimal" step="any" placeholder="e.g. 40" aria-describedby="ast-error">
+          <input id="ast" type="number" inputmode="decimal" step="any" placeholder="e.g. 40" aria-describedby="ast-error ast-check">
           <div class="error-msg" id="ast-error" role="alert"></div>
+          <div class="check-msg" id="ast-check" role="status"></div>
         </div>
 
         <div class="field">
           <label for="alt">ALT <span class="unit">(U/L)</span></label>
-          <input id="alt" type="number" inputmode="decimal" step="any" placeholder="e.g. 35" aria-describedby="alt-error">
+          <input id="alt" type="number" inputmode="decimal" step="any" placeholder="e.g. 35" aria-describedby="alt-error alt-check">
           <div class="error-msg" id="alt-error" role="alert"></div>
+          <div class="check-msg" id="alt-check" role="status"></div>
         </div>
 
         <div class="field">
           <label for="platelets">Platelet count <span class="unit">(×10⁹/L)</span></label>
-          <input id="platelets" type="number" inputmode="decimal" step="any" placeholder="e.g. 210" aria-describedby="platelets-error">
+          <input id="platelets" type="number" inputmode="decimal" step="any" placeholder="e.g. 210" aria-describedby="platelets-error platelets-check">
           <div class="error-msg" id="platelets-error" role="alert"></div>
+          <div class="check-msg" id="platelets-check" role="status"></div>
         </div>
 
         <div class="buttons">
@@ -188,6 +200,7 @@
         <div class="warning" id="age-warning" hidden>
           ⚠️ FIB-4 is less reliable in patients under 35 years old. Interpret this result with caution.
         </div>
+        <div class="warning" id="check-warning" hidden></div>
       </section>
 
       <details>
@@ -199,6 +212,7 @@
           <li><strong>Age &lt;35:</strong> less reliable; standard cut-offs shown with a warning.</li>
         </ul>
         <p>Platelets in ×10⁹/L are the same number as ×10³/µL.</p>
+        <p>Values that look implausible (platelets over 1500, AST or ALT over 5000, age under 18) are flagged so you can double-check them.</p>
       </details>
     </div>
   </main>
@@ -217,6 +231,7 @@
     const riskEl = document.getElementById("risk");
     const explainEl = document.getElementById("explain");
     const ageWarning = document.getElementById("age-warning");
+    const checkWarning = document.getElementById("check-warning");
 
     // The four inputs, with the friendly name used in error messages
     const fields = [
@@ -247,12 +262,40 @@
         message = field.name + " cannot be negative.";
       } else if (field.id === "age" && value > 120) {
         message = "Please check the age; it looks too high.";
+      } else if (field.id === "platelets" && value > 1500) {
+        // Almost certainly entered per µL (e.g. 250000) instead of ×10⁹/L (250)
+        message = "This looks like a count per µL. Please enter in ×10⁹/L (e.g. 250000/µL = 250).";
       }
 
       errorEl.textContent = message;
       input.classList.toggle("invalid", message !== "");
       input.setAttribute("aria-invalid", message !== "" ? "true" : "false");
       return message === "" ? value : null;
+    }
+
+    // ---------- 2b. Plausibility checks: warn, but still calculate ----------
+    // Puts an amber note under any value that is possible but unusual,
+    // and returns the list of notes so they can also be shown with the result.
+    function checkPlausibility(age, ast, alt) {
+      const notes = {
+        age: age < 18 ? "Age under 18 is unusual for FIB-4. Please check the value." : "",
+        ast: ast > 5000 ? "AST over 5000 U/L is unusually high. Please check the value." : "",
+        alt: alt > 5000 ? "ALT over 5000 U/L is unusually high. Please check the value." : ""
+      };
+      Object.keys(notes).forEach(function (id) {
+        document.getElementById(id + "-check").textContent = notes[id];
+        document.getElementById(id).classList.toggle("check", notes[id] !== "");
+      });
+      return Object.values(notes).filter(function (note) { return note !== ""; });
+    }
+
+    // Removes all amber notes (used before each new calculation and by Clear)
+    function clearChecks() {
+      fields.forEach(function (field) {
+        document.getElementById(field.id + "-check").textContent = "";
+        document.getElementById(field.id).classList.remove("check");
+      });
+      checkWarning.hidden = true;
     }
 
     // ---------- 3. The formula ----------
@@ -283,6 +326,7 @@
     // We listen for a button click (not a form "submit"), because some
     // previewers block form submission, which would silently stop the calculator.
     function calculate() {
+      clearChecks();
       const values = fields.map(readField);
       if (values.includes(null)) {
         resultBox.hidden = true;
@@ -301,6 +345,10 @@
       explainEl.textContent = result.text +
         (age >= 65 ? " (Age ≥65: lower cut-off of 2.0 used.)" : "");
       ageWarning.hidden = age >= 35;
+
+      const notes = checkPlausibility(age, ast, alt);
+      checkWarning.textContent = "⚠️ Please double-check: " + notes.join(" ");
+      checkWarning.hidden = notes.length === 0;
 
       resultBox.className = "result " + result.level;
       resultBox.hidden = false;
@@ -331,6 +379,7 @@
         input.removeAttribute("aria-invalid");
         document.getElementById(field.id + "-error").textContent = "";
       });
+      clearChecks();
       resultBox.hidden = true;
       document.getElementById("age").focus();
     });

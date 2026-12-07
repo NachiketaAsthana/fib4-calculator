@@ -212,7 +212,7 @@
           <li><strong>Age &lt;35:</strong> less reliable; standard cut-offs shown with a warning.</li>
         </ul>
         <p>Platelets in ×10⁹/L are the same number as ×10³/µL.</p>
-        <p>Values that look implausible (platelets over 1500, AST or ALT over 5000, age under 18) are flagged so you can double-check them.</p>
+        <p>Values that look implausible (platelets over 1500 or under 10, AST or ALT over 5000, age under 18) are flagged so you can double-check them.</p>
       </details>
     </div>
   </main>
@@ -276,11 +276,13 @@
     // ---------- 2b. Plausibility checks: warn, but still calculate ----------
     // Puts an amber note under any value that is possible but unusual,
     // and returns the list of notes so they can also be shown with the result.
-    function checkPlausibility(age, ast, alt) {
+    function checkPlausibility(age, ast, alt, platelets) {
       const notes = {
         age: age < 18 ? "Age under 18 is unusual for FIB-4. Please check the value." : "",
         ast: ast > 5000 ? "AST over 5000 U/L is unusually high. Please check the value." : "",
-        alt: alt > 5000 ? "ALT over 5000 U/L is unusually high. Please check the value." : ""
+        alt: alt > 5000 ? "ALT over 5000 U/L is unusually high. Please check the value." : "",
+        // Often a unit mix-up: Indian reports may give platelets in lakhs/cumm (2.5 lakhs = 250 ×10⁹/L)
+        platelets: platelets < 10 ? "Platelets below 10 ×10⁹/L is very low. If your report says lakhs/cumm, multiply by 100 (e.g. 2.5 lakhs = 250)." : ""
       };
       Object.keys(notes).forEach(function (id) {
         document.getElementById(id + "-check").textContent = notes[id];
@@ -346,7 +348,7 @@
         (age >= 65 ? " (Age ≥65: lower cut-off of 2.0 used.)" : "");
       ageWarning.hidden = age >= 35;
 
-      const notes = checkPlausibility(age, ast, alt);
+      const notes = checkPlausibility(age, ast, alt, platelets);
       checkWarning.textContent = "⚠️ Please double-check: " + notes.join(" ");
       checkWarning.hidden = notes.length === 0;
 
